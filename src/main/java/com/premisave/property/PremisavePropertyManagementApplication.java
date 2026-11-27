@@ -1,5 +1,6 @@
 package com.premisave.property;
 
+import com.premisave.property.settings.RuntimeSettingsBootListener;
 import io.github.cdimascio.dotenv.Dotenv;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -26,6 +27,12 @@ public class PremisavePropertyManagementApplication {
 
         System.out.println("Dotenv loaded with " + dotenv.entries().size() + " variables");
 
-        SpringApplication.run(PremisavePropertyManagementApplication.class, args);
+        SpringApplication application = new SpringApplication(PremisavePropertyManagementApplication.class);
+
+        // Puts the settings saved from the admin screens in front of .env before any bean is built.
+
+        application.addListeners(new RuntimeSettingsBootListener());
+
+        application.run(args);
     }
 }

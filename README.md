@@ -755,3 +755,42 @@ Spring Boot microservice · Java property management backend · lease management
 <p align="center">
   <sub>Made in Nairobi, Kenya · <a href="https://github.com/peacemakerbill">@peacemakerbill</a></sub>
 </p>
+
+## Admin settings
+
+Administrators can change this service's addresses and limits, and switch its features on and off, from the app (Settings, then Services and environment) instead of editing `.env`. A value saved there is stored in the `runtime_settings` collection of this service's database and **wins over `.env`** until it is reset. Reset removes the saved value and `.env` applies again.
+
+| What | How |
+| --- | --- |
+| List the settings | `GET /api/v1/admin/settings` (admin only) |
+| Change one | `PUT /api/v1/admin/settings/{key}` with `{"value": "..."}` |
+| Back to `.env` | `DELETE /api/v1/admin/settings/{key}` |
+
+How a change reaches the running service:
+
+- **Feature switches** apply at once. The request filter reads them on every request and answers `503` with `code: FEATURE_DISABLED` and a message the app shows.
+- **Settings marked live** apply at once where the service binds them with `@ConfigurationProperties` and Spring Cloud is on the classpath (the services other than auth). Anything else applies after the service restarts. The app marks those rows "Restart needed" until then.
+- Saved values are read from the database **before any bean is built** (`RuntimeSettingsBootListener`), so after a restart every `@Value` and configuration class sees them. If the database cannot be read at start up the service starts with its `.env` values.
+
+Passwords, secrets, API keys and database addresses are deliberately **not** settings. They stay in `.env` or the deployment's secret store.
+
+### Settings in this service
+
+| Setting | Key | `.env` variable | Applies |
+| --- | --- | --- | --- |
+| Auth service address | `auth-service.url` | `AUTH_SERVICE_URL` | after restart |
+| Wallet service address | `wallet-service.url` | `WALLET_SERVICE_URL` | after restart |
+| Listing service address | `listing-service.url` | `LISTING_SERVICE_URL` | after restart |
+| Booking service address | `booking-service.url` | `BOOKING_SERVICE_URL` | after restart |
+| Web app address | `frontend.url` | `FRONTEND_URL` | after restart |
+| Allowed web origins | `cors.allowed-origins` | `CORS_ALLOWED_ORIGINS` | after restart |
+| Notice sender address | `notifications.email.from` | `NOTICE_EMAIL_FROM` | after restart |
+| Notice sender name | `notifications.email.from-name` | `NOTICE_EMAIL_FROM_NAME` | after restart |
+| Support address on notices | `notifications.email.support-address` | `SUPPORT_EMAIL` | after restart |
+| Electricity rate per unit | `utility.rates.electricity` | `UTILITY_RATE_ELECTRICITY` | after restart |
+| Water rate per unit | `utility.rates.water` | `UTILITY_RATE_WATER` | after restart |
+| Check other services | `service-health.enabled` | `SERVICE_HEALTH_CHECKS_ENABLED` | after restart |
+| Test token endpoint | `system.test-token-enabled` | `SYSTEM_TEST_TOKEN_ENABLED` | after restart |
+| Rent payments (feature switch) | `feature.rent-payments` | none, on unless switched off | at once |
+| Maintenance requests (feature switch) | `feature.maintenance-requests` | none, on unless switched off | at once |
+| Notices (feature switch) | `feature.notices` | none, on unless switched off | at once |
