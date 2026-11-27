@@ -5,11 +5,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
 
+/**
+ * Which websites may call this service. It is handed to Spring Security (see SecurityConfig), so a browser's preflight
+ * request is answered before the sign in check. A CorsFilter bean cannot do that: it runs after the security chain, which
+ * refuses the preflight, and the browser then reports a network error that the app shows as "offline".
+ */
 @Configuration
 public class CorsConfig {
 
@@ -19,7 +24,7 @@ public class CorsConfig {
     private List<String> allowedOrigins;
 
     @Bean
-    CorsFilter corsFilter() {
+    CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         if (allowedOrigins.contains("*")) {
             config.setAllowedOriginPatterns(List.of("*"));
@@ -37,6 +42,6 @@ public class CorsConfig {
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
-        return new CorsFilter(source);
+        return source;
     }
 }

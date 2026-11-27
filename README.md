@@ -237,6 +237,8 @@ A phone or desktop build is not stopped by CORS. A browser is, so for the web bu
 | --- | --- | --- |
 | `CORS_ALLOWED_ORIGINS` | http://localhost:3000, http://localhost:4200, http://localhost:5173 | A comma separated list. The Flutter web build on port 3000 is already allowed. |
 
+The allowed origins are handed to Spring Security (`.cors(...)` in `SecurityConfig`, the same way the wallet, listing, messenger and auth services do it), so a browser's preflight `OPTIONS` request is answered before the sign in check. A `CorsFilter` bean cannot do that, because it runs after the security chain: the preflight was refused with a 401 and the browser reported a network error, which the Flutter app shows as "You seem to be offline" on every Property screen. If a page still says that in a browser, the usual cause is an origin missing from this list, for example a Flutter web server started without `--web-port=3000`.
+
 ### Run it together
 
 Each command is run in its own terminal. Start the services this one needs first.

@@ -98,6 +98,36 @@
       "type": "java.lang.Boolean",
       "description": "Enables GET /system/test-token, which decodes a JWT and returns its claims. Leave off outside development.",
       "defaultValue": false
+    },
+    {
+      "name": "spring.rabbitmq.host",
+      "type": "java.lang.String",
+      "description": "RabbitMQ host.",
+      "defaultValue": "localhost"
+    },
+    {
+      "name": "spring.rabbitmq.port",
+      "type": "java.lang.Integer",
+      "description": "RabbitMQ port.",
+      "defaultValue": 5672
+    },
+    {
+      "name": "spring.rabbitmq.username",
+      "type": "java.lang.String",
+      "description": "RabbitMQ user name.",
+      "defaultValue": "guest"
+    },
+    {
+      "name": "spring.rabbitmq.password",
+      "type": "java.lang.String",
+      "description": "RabbitMQ password.",
+      "defaultValue": "guest"
+    },
+    {
+      "name": "spring.rabbitmq.listener.simple.default-requeue-rejected",
+      "type": "java.lang.Boolean",
+      "description": "Whether a message a listener rejects goes back on the queue. False sends it to the dead-letter queue instead of looping.",
+      "defaultValue": false
     }
   ]
 }
