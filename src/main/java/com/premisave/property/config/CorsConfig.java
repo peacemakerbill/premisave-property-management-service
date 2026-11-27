@@ -25,23 +25,23 @@ public class CorsConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration config = new CorsConfiguration();
-        if (allowedOrigins.contains("*")) {
-            config.setAllowedOriginPatterns(List.of("*"));
-            config.setAllowCredentials(false);
-        } else {
-            config.setAllowedOrigins(allowedOrigins.stream().map(String::trim).toList());
-            config.setAllowCredentials(true);
-        }
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
-        // Without this a browser hides Retry-After from the frontend, which the 503 "service
-        // offline" answers use to tell it when to try again.
-        config.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
-        config.setMaxAge(3600L);
-
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
-        return source;
+        // Built for every request, so changed web origins apply at once.
+        return request -> {
+            CorsConfiguration config = new CorsConfiguration();
+            if (allowedOrigins.contains("*")) {
+                config.setAllowedOriginPatterns(List.of("*"));
+                config.setAllowCredentials(false);
+            } else {
+                config.setAllowedOrigins(allowedOrigins.stream().map(String::trim).toList());
+                config.setAllowCredentials(true);
+            }
+            config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+            config.setAllowedHeaders(List.of("*"));
+            // Without this a browser hides Retry-After from the frontend, which the 503 "service
+            // offline" answers use to tell it when to try again.
+            config.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
+            config.setMaxAge(3600L);
+            return config;
+        };
     }
 }
