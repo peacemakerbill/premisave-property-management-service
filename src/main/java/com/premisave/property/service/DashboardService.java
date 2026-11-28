@@ -50,6 +50,7 @@ public class DashboardService {
     private final LeaseRentUnitPaymentRepository leaseRentUnitPaymentRepository;
     private final OwnerRepository ownerRepository;
     private final TenantRepository tenantRepository;
+    private final PropertyImageService imageService;
 
     public DashboardSummaryResponse getOwnerDashboard(String ownerId) {
         List<Property> properties = propertyRepository.findByOwnerId(ownerId);
@@ -257,6 +258,8 @@ public class DashboardService {
         summary.setPropertyType(property.getPropertyType());
         summary.setAddress(toAddressResponse(property.getAddress()));
         summary.setRegistrationNumber(property.getRegistrationNumber());
+        summary.setCoverUrl(imageService.coverUrl(property.getImages()));
+        summary.setCoverThumbUrl(imageService.coverThumbUrl(property.getImages()));
         return summary;
     }
 
