@@ -15,4 +15,6 @@ public class ProfileSyncStatusResponse {
     private String latestFullName;
     private String latestPhoneNumber;
     private String latestEmail;
+    private String latestIdNumber;
+    private boolean latestIdVerified;
 }

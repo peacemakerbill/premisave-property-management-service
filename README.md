@@ -201,6 +201,7 @@ The code is in [`premisave_flutter_frontend`](https://github.com/peacemakerbill/
 
 - Editing a property sends `PATCH /api/v1/properties/{id}` with any of `title`, `description`, `isActive`, `propertyType`, `address` (`street`, `city`, `state`, `country`, `postalCode`, `landmark`), `latitude` and `longitude` (both together), `registrationType` and `registrationNumber`. Only what is sent changes, and a registration number that another property already uses is refused with 409.
 - Owners find a tenant with `GET /api/v1/tenants/search?q=` (at least three characters of a name, an email or a phone number, ten results at most, `HOME_OWNER` or `ADMIN` only). The answer is `id`, `fullName`, `isBlacklisted` and a partly hidden email and phone, so no ID number leaves the service. The app uses it wherever a form needs a tenant, so nobody types an id.
+- Registering a tenant has no form. The owner searches profiles with `GET /api/v1/tenants/candidates?q=` (at least three characters, ten results, `HOME_OWNER` or `ADMIN`). Each person comes back with a `status`: `READY`, `ALREADY_TENANT` (with the `tenantId`) or `ID_NOT_VERIFIED`. `POST /api/v1/tenants/from-profile` with `{ "userId": "..." }` then builds the tenant from that person's auth-service profile: name, phone, email, address, and the verified identity document (`idType`, `idNumber`, `idVerified`). It is refused with a plain reason when the profile has no verified document, because a profile is complete only after that. A person who is already a tenant is refreshed from their profile and returned. The old manual `POST /api/v1/tenants/register` form is gone. The lookup of the full profile uses `GET /internal/users/{userId}` on auth-service with `INTERNAL_API_KEY`, which is the only place the ID number is read from.
 - A person with no owner or tenant profile is offered a one tap profile first (`POST /api/v1/owners/quick`, `POST /api/v1/tenants/quick-register`).
 - Answers are plain bodies, not an envelope.
 - The service sends no currency for rent. Its money is USD, matching the wallet service, so the app shows USD.
@@ -266,6 +267,8 @@ Leave `PROPERTY_URL` empty in the app's file and it finds this service on `local
 | You see | Likely cause | Do this |
 | --- | --- | --- |
 | My tenancy says there is no profile | The person has not registered as a tenant yet | Tap the register button, it calls `POST /api/v1/tenants/quick-register` |
+| Registering as a tenant says the profile is not complete | The account has no verified identity document | Open the profile, add a photo of a national ID or driving licence, and try again |
+| Searching for a tenant shows "ID not verified" | That person has not verified a document yet | Ask them to complete their profile; they can then be registered |
 | Paying rent says a service is offline | The wallet or the auth-service is down | Start them. The message names the one that is missing |
 | "Could not reach the server" | The service is not running, or `PROPERTY_URL` points elsewhere | Start it, or set `PROPERTY_URL` and restart the app |
 | 401 straight after signing in | `JWT_SECRET` differs from the auth-service | Copy the auth-service value into this service's `.env` |
@@ -544,7 +547,7 @@ Selected MongoDB collections and the fields most integration partners need:
 | Collection | Purpose |
 |---|---|
 | `properties` / `rental_units` | A property and its individual rentable units, with occupancy status and an embedded `images` list (random ids and upload times; the files live in `PROPERTY_IMAGES_ROOT`). |
-| `owners` / `tenants` | Profiles synced from auth-service, plus property-domain-specific fields (bank details, current address, blacklist flag). |
+| `owners` / `tenants` | Profiles synced from auth-service, plus property-domain-specific fields (bank details, current address, blacklist flag). A tenant also carries the verified `idType`, `idNumber` and `idVerified` copied from the profile. |
 | `leases` | `leaseType` (`UNIT` or `WHOLE_PROPERTY`), term, monthly rent, and status. |
 | `rent_schedules` | One generated row per billing period of a lease, with amount due/paid and status. |
 | `rent_balances` | A running arrears/credit ledger for directly-occupied (no-lease) units. |

@@ -11,7 +11,9 @@ public class TenantResponse {
     private String fullName;
     private String phoneNumber;
     private String email;
+    private String idType;
     private String idNumber;
+    private Boolean idVerified;
     private String occupation;
     private AddressResponse currentAddress;
     private Boolean isActive;

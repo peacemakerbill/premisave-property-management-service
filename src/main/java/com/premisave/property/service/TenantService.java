@@ -1,10 +1,10 @@
 package com.premisave.property.service;
 
 import com.premisave.property.client.AuthServiceClient;
-import com.premisave.property.dto.request.TenantRegistrationRequest;
 import com.premisave.property.dto.request.UpdateTenantRequest;
 import com.premisave.property.dto.response.AddressResponse;
 import com.premisave.property.dto.response.ProfileSyncStatusResponse;
+import com.premisave.property.dto.response.TenantCandidate;
 import com.premisave.property.dto.response.TenantResponse;
 import com.premisave.property.dto.response.TenantSummary;
 import com.premisave.property.dto.response.UserDto;
@@ -13,19 +13,26 @@ import com.premisave.property.entity.Tenant;
 import com.premisave.property.exception.BadRequestException;
 import com.premisave.property.exception.ConflictException;
 import com.premisave.property.exception.ResourceNotFoundException;
+import com.premisave.property.exception.ServiceOfflineException;
 import com.premisave.property.health.ExternalService;
 import com.premisave.property.health.FeignFailures;
 import com.premisave.property.repository.TenantRepository;
 
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TenantService {
@@ -33,48 +40,80 @@ public class TenantService {
     private final TenantRepository tenantRepository;
     private final AuthServiceClient authServiceClient;
 
+    @Value("${app.api-key}")
+    private String internalApiKey;
+
+    /**
+     * Finds people by name, email or phone among the profiles in auth-service, for an owner who wants to register
+     * someone as a tenant. Each result says whether that person can be registered now: they must be a user with a
+     * verified identity document, and not already a tenant. Contact details are partly hidden.
+     */
+    public List<TenantCandidate> findCandidates(String term, String authHeader) {
+        String q = term == null ? "" : term.trim();
+        if (q.length() < 3) {
+            return List.of();
+        }
+        List<UserDto> found;
+        try {
+            found = authServiceClient.searchUsers(q, authHeader);
+        } catch (FeignException e) {
+            throw FeignFailures.toServiceException(e, ExternalService.AUTH, "search for people", "Nothing has been changed.");
+        }
+        List<UserDto> people = found == null ? List.<UserDto>of()
+                : found.stream().filter(u -> u.getId() != null && !Boolean.FALSE.equals(u.getActive())).limit(10).toList();
+        Map<String, Tenant> tenants = tenantRepository
+                .findByUserIdIn(people.stream().map(UserDto::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(Tenant::getUserId, Function.identity(), (x, y) -> x));
+        return people.stream().map(u -> {
+            Tenant t = tenants.get(u.getId());
+            String status = t != null ? TenantCandidate.ALREADY_TENANT
+                    : Boolean.TRUE.equals(u.getIdVerified()) ? TenantCandidate.READY : TenantCandidate.ID_NOT_VERIFIED;
+            return new TenantCandidate(u.getId(), u.getFullName(), maskEmail(u.getEmail()), maskPhone(u.getPhoneNumber()),
+                    u.getProfilePictureUrl(), status, t == null ? null : t.getId(), t == null ? null : t.getIsBlacklisted());
+        }).toList();
+    }
+
+    /**
+     * Registers a person as a tenant from their own profile: name, phone, email, address and the verified identity
+     * document all come from auth-service, nothing is typed. The person has to have a verified document, so a profile
+     * that is incomplete is refused with a plain reason. If they are already a tenant the existing record is refreshed
+     * from the profile and returned, so the owner can carry on and lease to them.
+     */
     @Transactional
-    public TenantResponse registerTenant(TenantRegistrationRequest request, String userId) {
-        if (request.getFullName() == null || request.getFullName().isBlank()) {
-            throw new BadRequestException("fullName is required");
-        }
-        if (request.getPhoneNumber() == null || request.getPhoneNumber().isBlank()) {
-            throw new BadRequestException("phoneNumber is required");
+    public TenantResponse registerFromProfile(String profileUserId) {
+        UserDto person = fetchProfileForRegistration(profileUserId);
+        if (Boolean.FALSE.equals(person.getActive())) {
+            throw new BadRequestException("This account is not active, so it cannot be registered as a tenant.");
         }
 
-        tenantRepository.findByUserId(userId).ifPresent(existing -> {
-            throw new ConflictException("A tenant profile already exists for this user");
-        });
+        Tenant existing = tenantRepository.findByUserId(profileUserId).orElse(null);
+        if (existing != null) {
+            applyProfile(existing, person);
+            return toResponse(tenantRepository.save(existing));
+        }
 
-        if (request.getIdNumber() != null) {
-            tenantRepository.findByIdNumber(request.getIdNumber()).ifPresent(existing -> {
-                throw new ConflictException("A tenant with this ID number is already registered");
+        requireVerifiedIdentity(person, person.getFullName() == null || person.getFullName().isBlank()
+                ? "This person" : person.getFullName());
+        if (person.getEmail() != null) {
+            tenantRepository.findByEmail(person.getEmail()).ifPresent(other -> {
+                throw new ConflictException("A tenant with this email is already registered");
             });
         }
-        tenantRepository.findByEmail(request.getEmail()).ifPresent(existing -> {
-            throw new ConflictException("A tenant with this email is already registered");
-        });
 
         Tenant tenant = new Tenant();
-        tenant.setUserId(userId);
-        tenant.setFullName(request.getFullName());
-        tenant.setPhoneNumber(request.getPhoneNumber());
-        tenant.setEmail(request.getEmail());
-        tenant.setIdNumber(request.getIdNumber());
-        tenant.setCurrentAddress(toAddress(request.getCurrentAddress()));
+        tenant.setUserId(profileUserId);
         tenant.setIsActive(true);
         tenant.setIsBlacklisted(false);
-
+        applyProfile(tenant, person);
         return toResponse(tenantRepository.save(tenant));
     }
 
     /**
-     * One-click tenant registration — pulls fullName/phoneNumber/email
-     * directly from the user's auth-service account (via their own JWT,
-     * forwarded to auth-service's /profile/me) instead of requiring the
-     * person to retype them. idNumber/occupation/currentAddress aren't
-     * collected here (auth-service doesn't have idNumber, and they're all
-     * optional on Tenant); add them afterward via updateTenantByUserId().
+     * One-click tenant registration for the person themselves: name, phone, email, address and the verified identity
+     * document are taken from their auth-service account (via their own JWT, forwarded to /profile/me) instead of being
+     * typed again. The account must have a verified identity document. Occupation is optional and can be added
+     * afterwards via updateTenantByUserId().
      */
     @Transactional
     public TenantResponse quickRegisterTenant(String userId, String authHeader) {
@@ -91,19 +130,19 @@ public class TenantService {
             });
         }
 
+        requireVerifiedIdentity(authUser, "Your account");
+
         Tenant tenant = new Tenant();
         tenant.setUserId(userId);
-        tenant.setFullName(authUser.getFullName());
-        tenant.setPhoneNumber(authUser.getPhoneNumber());
-        tenant.setEmail(authUser.getEmail());
         tenant.setIsActive(true);
         tenant.setIsBlacklisted(false);
+        applyProfile(tenant, authUser);
 
         return toResponse(tenantRepository.save(tenant));
     }
 
     /**
-     * Overwrites fullName/phoneNumber/email on the tenant profile to match
+     * Overwrites name, phone, email and identity document on the tenant profile to match
      * whatever is currently on file in auth-service. Auth-service is
      * always treated as the source of truth for these fields — any local
      * edits made directly on the tenant profile are discarded on sync.
@@ -115,9 +154,7 @@ public class TenantService {
         UserDto authUser = fetchAuthUser(authHeader);
         requireCompleteAuthProfile(authUser);
 
-        tenant.setFullName(authUser.getFullName());
-        tenant.setPhoneNumber(authUser.getPhoneNumber());
-        tenant.setEmail(authUser.getEmail());
+        applyProfile(tenant, authUser);
 
         return toResponse(tenantRepository.save(tenant));
     }
@@ -141,6 +178,10 @@ public class TenantService {
         if (!Objects.equals(tenant.getEmail(), authUser.getEmail())) {
             outOfSync.add("email");
         }
+        if (!Objects.equals(tenant.getIdNumber(), authUser.getIdNumber())
+                || Boolean.TRUE.equals(tenant.getIdVerified()) != Boolean.TRUE.equals(authUser.getIdVerified())) {
+            outOfSync.add("idNumber");
+        }
 
         ProfileSyncStatusResponse response = new ProfileSyncStatusResponse();
         response.setInSync(outOfSync.isEmpty());
@@ -148,6 +189,8 @@ public class TenantService {
         response.setLatestFullName(authUser.getFullName());
         response.setLatestPhoneNumber(authUser.getPhoneNumber());
         response.setLatestEmail(authUser.getEmail());
+        response.setLatestIdNumber(authUser.getIdNumber());
+        response.setLatestIdVerified(Boolean.TRUE.equals(authUser.getIdVerified()));
         return response;
     }
 
@@ -172,9 +215,7 @@ public class TenantService {
         return authUser;
     }
 
-    // Defensive guard — quick-register/sync bypass TenantRegistrationRequest's
-    // own manual validation entirely, so this re-checks the same invariant
-    // against whatever auth-service actually returned.
+    // Defensive guard: re-checks the basics against whatever auth-service actually returned.
     private void requireCompleteAuthProfile(UserDto authUser) {
         if (authUser.getFullName() == null || authUser.getFullName().isBlank()) {
             throw new BadRequestException(
@@ -183,6 +224,49 @@ public class TenantService {
         if (authUser.getPhoneNumber() == null || authUser.getPhoneNumber().isBlank()) {
             throw new BadRequestException(
                     "Your account is missing a phone number. Please update your profile before continuing.");
+        }
+    }
+
+    private void requireVerifiedIdentity(UserDto authUser, String who) {
+        if (!Boolean.TRUE.equals(authUser.getIdVerified()) || authUser.getIdNumber() == null || authUser.getIdNumber().isBlank()) {
+            throw new BadRequestException(who + " has not completed the profile yet: an identity document "
+                    + "(national ID or driving licence) has to be added and verified in the profile first.");
+        }
+    }
+
+    /** Copies what auth-service knows onto the tenant. The profile is the source of truth for all of it. */
+    private void applyProfile(Tenant tenant, UserDto person) {
+        tenant.setFullName(person.getFullName());
+        tenant.setPhoneNumber(person.getPhoneNumber());
+        tenant.setEmail(person.getEmail());
+        tenant.setIdType(person.getIdType());
+        tenant.setIdNumber(person.getIdNumber());
+        tenant.setIdVerified(Boolean.TRUE.equals(person.getIdVerified()));
+        if (tenant.getCurrentAddress() == null
+                && ((person.getAddress1() != null && !person.getAddress1().isBlank())
+                || (person.getCountry() != null && !person.getCountry().isBlank()))) {
+            Address address = new Address();
+            address.setStreet(person.getAddress1());
+            address.setCountry(person.getCountry());
+            tenant.setCurrentAddress(address);
+        }
+    }
+
+    /** The full profile of another person, asked of auth-service with the service key (the caller's token cannot see an ID number). */
+    private UserDto fetchProfileForRegistration(String profileUserId) {
+        try {
+            UserDto person = authServiceClient.getUserById(profileUserId, internalApiKey);
+            if (person == null) {
+                throw new ResourceNotFoundException("That person's account could not be found");
+            }
+            return person;
+        } catch (FeignException.NotFound e) {
+            throw new ResourceNotFoundException("That person's account could not be found");
+        } catch (FeignException e) {
+            if (!FeignFailures.looksOffline(e)) {
+                log.error("auth-service lookup of user {} failed (HTTP {}): {}", profileUserId, e.status(), e.getMessage());
+            }
+            throw new ServiceOfflineException(ExternalService.AUTH, "register this tenant", "Nothing has been changed.");
         }
     }
 
@@ -262,19 +346,6 @@ public class TenantService {
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant profile not found"));
     }
 
-    private Address toAddress(com.premisave.property.dto.request.AddressRequest request) {
-        if (request == null) {
-            return null;
-        }
-        Address address = new Address();
-        address.setStreet(request.getStreet());
-        address.setCity(request.getCity());
-        address.setState(request.getState());
-        address.setCountry(request.getCountry());
-        address.setPostalCode(request.getPostalCode());
-        return address;
-    }
-
     private AddressResponse toAddressResponse(Address address) {
         if (address == null) {
             return null;
@@ -296,7 +367,9 @@ public class TenantService {
         response.setFullName(tenant.getFullName());
         response.setPhoneNumber(tenant.getPhoneNumber());
         response.setEmail(tenant.getEmail());
+        response.setIdType(tenant.getIdType());
         response.setIdNumber(tenant.getIdNumber());
+        response.setIdVerified(Boolean.TRUE.equals(tenant.getIdVerified()));
         response.setOccupation(tenant.getOccupation());
         response.setCurrentAddress(toAddressResponse(tenant.getCurrentAddress()));
         response.setIsActive(tenant.getIsActive());

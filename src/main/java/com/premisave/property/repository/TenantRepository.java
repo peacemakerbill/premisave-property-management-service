@@ -12,9 +12,9 @@ public interface TenantRepository extends MongoRepository<Tenant, String> {
 
     Optional<Tenant> findByUserId(String userId);
 
-    Optional<Tenant> findByIdNumber(String idNumber);
-
     Optional<Tenant> findByEmail(String email);
+
+    List<Tenant> findByUserIdIn(java.util.Collection<String> userIds);
 
     List<Tenant> findTop10ByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCaseOrPhoneNumberContaining(
             String name, String email, String phone);

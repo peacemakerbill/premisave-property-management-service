@@ -1,8 +1,9 @@
 package com.premisave.property.controller;
 
-import com.premisave.property.dto.request.TenantRegistrationRequest;
+import com.premisave.property.dto.request.RegisterFromProfileRequest;
 import com.premisave.property.dto.request.UpdateTenantRequest;
 import com.premisave.property.dto.response.ProfileSyncStatusResponse;
+import com.premisave.property.dto.response.TenantCandidate;
 import com.premisave.property.dto.response.TenantResponse;
 import com.premisave.property.dto.response.TenantSummary;
 import com.premisave.property.security.AccessGuard;
@@ -26,17 +27,30 @@ public class TenantController {
     private final TenantService tenantService;
     private final AccessGuard guard;
 
-    @PostMapping("/register")
-    public ResponseEntity<TenantResponse> registerTenant(@Valid @RequestBody TenantRegistrationRequest request,
-                                                           HttpServletRequest httpRequest) {
-        String userId = resolveUserId(httpRequest);
-        TenantResponse tenant = tenantService.registerTenant(request, userId);
-        return ResponseEntity.ok(tenant);
+    /**
+     * Registering someone else as a tenant has no form. The owner searches profiles ({@code GET /candidates}), picks a
+     * person, and this call builds the tenant from that person's profile. The profile must have a verified identity
+     * document.
+     */
+    @RequiresServices(value = ExternalService.AUTH,
+            action = "register this tenant", reassurance = "Nothing has been changed.")
+    @PostMapping("/from-profile")
+    @PreAuthorize("hasAnyRole('HOME_OWNER','ADMIN')")
+    public ResponseEntity<TenantResponse> registerFromProfile(@Valid @RequestBody RegisterFromProfileRequest request) {
+        return ResponseEntity.ok(tenantService.registerFromProfile(request.userId()));
     }
 
-    // One-click registration — fullName/phoneNumber/email are pulled
-    // straight from the user's auth-service account (via their own JWT),
-    // no form to fill in.
+    /** People found by name, email or phone among all profiles, each with whether they can be registered as a tenant now. */
+    @RequiresServices(value = ExternalService.AUTH,
+            action = "search for people", reassurance = "Nothing has been changed.")
+    @GetMapping("/candidates")
+    @PreAuthorize("hasAnyRole('HOME_OWNER','ADMIN')")
+    public ResponseEntity<List<TenantCandidate>> candidates(@RequestParam String q, HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(tenantService.findCandidates(q, resolveAuthHeader(httpRequest)));
+    }
+
+    // One-click registration for the person themselves. Name, phone, email and the verified identity document are
+    // pulled from their auth-service account (via their own JWT), no form to fill in.
     @RequiresServices(value = ExternalService.AUTH,
             action = "register you as a tenant", reassurance = "Nothing has been changed.")
     @PostMapping("/quick-register")
@@ -46,8 +60,7 @@ public class TenantController {
         return ResponseEntity.ok(tenantService.quickRegisterTenant(userId, authHeader));
     }
 
-    // One-click sync — overwrites fullName/phoneNumber/email to match
-    // whatever's currently on file in auth-service.
+    // One-click sync: overwrites name, phone, email and identity document to match what is on file in auth-service.
     @RequiresServices(value = ExternalService.AUTH,
             action = "sync your profile", reassurance = "Nothing has been changed.")
     @PostMapping("/me/sync")

@@ -20,7 +20,9 @@ public class Tenant {
 
     private Address currentAddress;
     private String occupation;
-    private String idNumber;         // National ID / Passport
+    private String idType;           // NATIONAL_ID, DRIVING_LICENCE, PASSPORT or RESIDENCE_PERMIT, as verified by auth-service
+    private String idNumber;         // The verified document number, copied from the person's profile
+    private Boolean idVerified;      // Whether auth-service had verified the document when this was last synced
 
     private Boolean isActive = true;
     private Boolean isBlacklisted = false;
