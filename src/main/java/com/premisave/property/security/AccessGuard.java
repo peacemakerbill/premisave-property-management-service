@@ -91,6 +91,12 @@ public class AccessGuard {
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
+    public boolean isTechnician() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_TECHNICIAN".equals(a.getAuthority()));
+    }
+
     /** The caller's Owner document id, if they have an owner profile. */
     public Optional<String> currentOwnerId() {
         return ownerRepository.findByUserId(currentUserId()).map(Owner::getId);

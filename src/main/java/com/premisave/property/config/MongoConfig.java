@@ -84,6 +84,10 @@ public class MongoConfig {
             ensure(mongo, "inspections", plain("createdByUserId"));
             ensure(mongo, "inspections", plain("inspectorUserId"));
             ensure(mongo, "scheduled_notices", plain("createdByOwnerId"));
+            ensure(mongo, "technician_jobs", unique("reference"));
+            ensure(mongo, "technician_jobs", plain("customerUserId", "createdAt"));
+            ensure(mongo, "technician_jobs", plain("technicianUserId", "status"));
+            ensure(mongo, "technician_jobs", plain("maintenanceId"));
         };
     }
 

@@ -2,6 +2,10 @@ package com.premisave.property.client;
 
 import com.premisave.property.dto.request.auth_service.SocialActionRequest;
 import com.premisave.property.dto.response.*;
+import com.premisave.property.dto.technician.TechnicianDtos.PageDto;
+import com.premisave.property.dto.technician.TechnicianDtos.RatingCall;
+import com.premisave.property.dto.technician.TechnicianDtos.TechnicianDto;
+import com.premisave.property.dto.technician.TechnicianDtos.TechnicianReviewDto;
 import com.premisave.property.dto.response.auth_service.ProfileViewResponse;
 import com.premisave.property.dto.response.auth_service.ProfileViewStats;
 import com.premisave.property.dto.response.auth_service.PublicProfileViewStats;
@@ -29,6 +33,42 @@ public interface AuthServiceClient {
     @GetMapping("/internal/users/email/{email}")
     UserDto getUserByEmail(@PathVariable String email,
                            @RequestHeader("X-API-Key") String apiKey);
+
+    // ---- Technicians (the auth service owns accounts, skills, availability and ratings) ----
+
+    @GetMapping("/internal/technicians")
+    PageDto<TechnicianDto> searchTechnicians(@RequestParam(required = false) String category,
+                                             @RequestParam(required = false) String q,
+                                             @RequestParam(required = false) Double lat,
+                                             @RequestParam(required = false) Double lng,
+                                             @RequestParam(required = false) Double maxKm,
+                                             @RequestParam boolean availableOnly,
+                                             @RequestParam boolean inServiceAreaOnly,
+                                             @RequestParam(required = false) Double minRating,
+                                             @RequestParam(required = false) String sort,
+                                             @RequestParam int page,
+                                             @RequestParam int size,
+                                             @RequestHeader("X-API-Key") String apiKey);
+
+    @GetMapping("/internal/technicians/{userId}")
+    TechnicianDto getTechnician(@PathVariable String userId,
+                                @RequestParam(required = false) Double lat,
+                                @RequestParam(required = false) Double lng,
+                                @RequestHeader("X-API-Key") String apiKey);
+
+    @GetMapping("/internal/technicians/{userId}/reviews")
+    List<TechnicianReviewDto> getTechnicianReviews(@PathVariable String userId,
+                                         @RequestParam int limit,
+                                         @RequestHeader("X-API-Key") String apiKey);
+
+    @PostMapping("/internal/technicians/{userId}/ratings")
+    TechnicianReviewDto rateTechnician(@PathVariable String userId,
+                             @RequestBody RatingCall body,
+                             @RequestHeader("X-API-Key") String apiKey);
+
+    @PostMapping("/internal/technicians/{userId}/job-completed")
+    Map<String, String> technicianJobCompleted(@PathVariable String userId,
+                                               @RequestHeader("X-API-Key") String apiKey);
 
     @GetMapping("/profile/me")
     UserDto getMyProfile(@RequestHeader("Authorization") String authHeader);

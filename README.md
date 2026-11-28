@@ -84,6 +84,7 @@ It was built for the Premisave platform's own microservice ecosystem (alongside 
 | **Security deposits with partial refunds** | Deposits are held once per tenancy, with a running refund history; a partial refund requires a reason, a final refund closes the deposit out. |
 | **Utility billing from meter readings** | A meter reading can auto-generate a bill using a configured per-unit rate, with duplicate-reading and duplicate-bill guards. |
 | **Maintenance to work order pipeline** | A tenant's maintenance request can be turned into an assigned work order, with status kept in sync in both directions. |
+| **Technician jobs** | Home owners and tenants hand repair work to technicians found by location, trade and availability. The technician quotes, the two sides agree a price (offers, messages or a call), the technician does the work, and the customer pays them straight from their wallet. The customer then rates the work. |
 | **Bulk and scheduled notices** | Rent reminders and other notices can be sent to many units/leases at once, immediately or at a future time, with per-recipient delivery results and a 24-hour duplicate-notice guard. |
 | **Designed HTML email notifications** | Payment receipts, deposit and refund notices, utility bills, failed-payment alerts, and owner-written notices are all sent as branded HTML (Thymeleaf) with a plain-text fallback — no plain default Spring emails. |
 | **Pictures of properties and units** | Owners add up to 15 pictures to each property and each unit, choose the cover and remove them. Every upload is checked, turned upright, stripped of metadata such as GPS and saved as a full size and a thumbnail JPEG under a random name. Files are served publicly by unguessable id, so any image widget can show them. |
@@ -425,10 +426,36 @@ Base URL (local): `http://localhost:8085`
 | `/api/v1/security-deposits/**` | JWT | Deposit hold, refund, and refund-preview |
 | `/api/v1/utility-bills/**`, `/api/v1/meter-readings/**` | JWT | Utility billing and meter readings |
 | `/api/v1/maintenance/**`, `/api/v1/work-orders/**`, `/api/v1/inspections/**` | JWT | Maintenance requests, work orders, inspections |
+| `/api/v1/technicians/**`, `/api/v1/technician-jobs/**` | JWT | Finding technicians, and jobs from request to payment and rating |
 | `/api/v1/notices/**` | JWT (owner-only for bulk) | Single, bulk, and scheduled notices |
 | `/api/v1/blacklisted-tenants/**` | JWT | Tenant blacklist |
 | `/api/v1/dashboard/**`, `/api/v1/reports/**` | JWT (owner) | Owner dashboard and occupancy/revenue reports |
 | `/system/**` | Mixed | Health checks and `GET /system/dependencies` |
+
+### Technician jobs
+
+Technician accounts, skills, availability and ratings live in the auth service. This service owns the jobs. Only accounts whose role is `TECHNICIAN` are ever returned when someone searches.
+
+| Call | Who | What it does |
+|---|---|---|
+| `GET /api/v1/technicians/search` | Anyone signed in | Finds technicians. Filters: `category`, `q` (skill, name or town), `lat` and `lng` (the customer's position, which adds a distance), `maxKm`, `availableOnly`, `inServiceAreaOnly`, `minRating`, `sort` (`nearest`, `rating`, `experience`, `jobs`). Each card says `readyNow` and a `readyLabel` such as "Ready to start now" or "Fully booked", from how many agreed jobs the technician already has (`TECHNICIAN_MAX_ACTIVE_JOBS`). |
+| `GET /api/v1/technicians/{userId}` | Anyone signed in | One technician with their reviews. |
+| `POST /api/v1/technician-jobs` | Home owner, tenant, client | Gives a job to a technician. Add `maintenanceId` to answer a tenant's maintenance request, or `rentalUnitId` or `propertyId`, or a pin and address for a place that is not on Premisave. The technician must do that kind of work and must not be offline. |
+| `GET /api/v1/technician-jobs?as=customer` or `as=technician` | The people on the job | My jobs, newest first. Optional `status`. |
+| `GET /api/v1/technician-jobs/{id}` | The two sides, or an admin | One job with its offers, timeline and the `actions` the caller can take now. |
+| `POST /api/v1/technician-jobs/{id}/offers` | Either side | Proposes a price. A new offer replaces the one waiting. The technician's first offer is how a job is accepted. |
+| `POST /api/v1/technician-jobs/{id}/offers/accept` | The side that did not make the offer | Accepts the waiting price. The job becomes `AGREED`. |
+| `POST /api/v1/technician-jobs/{id}/decline` | Technician | Turns the job down, before the work is finished. |
+| `POST /api/v1/technician-jobs/{id}/cancel` | Customer | Cancels before the work starts. |
+| `POST /api/v1/technician-jobs/{id}/start` and `/done` | Technician | Starts the work, then says it is finished. |
+| `POST /api/v1/technician-jobs/{id}/pay` | Customer | Pays the agreed price to the technician. Only after the technician says the work is done. Safe to repeat. |
+| `POST /api/v1/technician-jobs/{id}/rate` | Customer | One rating from 1 to 5 stars with an optional comment, after paying. |
+| `GET /api/v1/technician-jobs/dashboard` | Technician | Jobs by stage, earnings (total, this month, last six months, still to come), rating, availability, what to do next. |
+| `GET /api/v1/technician-jobs/summary` | Anyone signed in | The customer's open jobs, replies owed, jobs to pay and rate. |
+
+**The path of a job:** `REQUESTED`, `NEGOTIATING`, `AGREED`, `IN_PROGRESS`, `WORK_DONE`, `COMPLETED`, or `DECLINED` and `CANCELLED` on the way. When the job answers a maintenance request, the request moves to `IN_PROGRESS` once the price is agreed and to `COMPLETED` when the technician is paid, and goes back to `PENDING` if the job falls through.
+
+**Paying.** The money goes from the customer's wallet to the technician's wallet in one transfer, with the wallet reference `PRJ-{jobId}`, so a job is paid once. If the wallet cannot be reached, nothing is charged. If the answer is lost, paying again first asks the wallet whether that exact transfer already happened. The technician receives the full agreed price. The wallet's normal transfer fee, if one is set there, is added on top for the customer.
 
 ### Pictures of properties and units
 
@@ -594,6 +621,7 @@ Selected MongoDB collections and the fields most integration partners need:
 | The tenant's total rent summary (`/rent/balance/tenant/{id}`) | The tenant or an admin. It adds up balances across every landlord, so owners use the per-lease and per-unit balances. |
 | An owner profile by id (`/owners/{id}`) | The owner or an admin, since it carries bank details. |
 | Blacklist entries | Any registered owner can look a tenant up when screening. Only the owner who listed a tenant (or an admin) can remove them, and an owner's list shows only their own entries. |
+| Technician jobs | The customer who asked and the technician who got the job, plus admins. Search is open to anyone signed in and never shows exact technician coordinates. |
 | Work orders | The unit's owner, the assigned technician, and (read only) the tenant who raised the request. |
 | `/system/health/details` | Admins only. `/system/health` stays public and returns status only. |
 

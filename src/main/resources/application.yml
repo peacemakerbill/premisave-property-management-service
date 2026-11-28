@@ -84,6 +84,11 @@ service-health:
 app:
   api-key: ${INTERNAL_API_KEY:}
 
+# Technician jobs
+technician-jobs:
+  # A technician with this many agreed jobs on is shown as fully booked in search
+  max-active-jobs: ${TECHNICIAN_MAX_ACTIVE_JOBS:3}
+
 # Frontend
 frontend:
   url: ${FRONTEND_URL:http://localhost:3000}
