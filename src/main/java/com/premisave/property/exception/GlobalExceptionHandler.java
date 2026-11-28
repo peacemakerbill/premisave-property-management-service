@@ -126,7 +126,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, Object>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
-        return buildErrorResponse(HttpStatus.PAYLOAD_TOO_LARGE, "That upload is too large. Choose smaller pictures or fewer at a time.");
+        return buildErrorResponse(HttpStatus.CONTENT_TOO_LARGE, "That upload is too large. Choose smaller pictures or fewer at a time.");
     }
 
     @ExceptionHandler(Exception.class)
