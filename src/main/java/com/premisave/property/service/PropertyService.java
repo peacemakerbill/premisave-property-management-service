@@ -30,6 +30,7 @@ public class PropertyService {
     private final PropertyRepository propertyRepository;
     private final RentalUnitRepository rentalUnitRepository;
     private final LeaseRepository leaseRepository;
+    private final PropertyImageService imageService;
 
     @Transactional
     public PropertyResponse createProperty(CreatePropertyRequest request, String ownerId) {
@@ -146,6 +147,8 @@ public class PropertyService {
         }
 
         propertyRepository.delete(property);
+        imageService.deleteAllFiles(property.getImages());
+        imageService.deleteUnitFilesOfProperty(id);
     }
 
     private Property findPropertyOrThrow(String id) {
@@ -212,6 +215,9 @@ public class PropertyService {
             response.setLongitude(property.getLocation().getLongitude());
         }
         response.setCreatedAt(property.getCreatedAt());
+        response.setImages(imageService.describe(property.getImages()));
+        response.setCoverUrl(imageService.coverUrl(property.getImages()));
+        response.setCoverThumbUrl(imageService.coverThumbUrl(property.getImages()));
         return response;
     }
 }

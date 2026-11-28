@@ -86,6 +86,7 @@ It was built for the Premisave platform's own microservice ecosystem (alongside 
 | **Maintenance to work order pipeline** | A tenant's maintenance request can be turned into an assigned work order, with status kept in sync in both directions. |
 | **Bulk and scheduled notices** | Rent reminders and other notices can be sent to many units/leases at once, immediately or at a future time, with per-recipient delivery results and a 24-hour duplicate-notice guard. |
 | **Designed HTML email notifications** | Payment receipts, deposit and refund notices, utility bills, failed-payment alerts, and owner-written notices are all sent as branded HTML (Thymeleaf) with a plain-text fallback — no plain default Spring emails. |
+| **Pictures of properties and units** | Owners add up to 15 pictures to each property and each unit, choose the cover and remove them. Every upload is checked, turned upright, stripped of metadata such as GPS and saved as a full size and a thumbnail JPEG under a random name. Files are served publicly by unguessable id, so any image widget can show them. |
 | **Owner and tenant "quick" onboarding** | One-click profile creation that pulls name/phone/email straight from the caller's own auth-service account, plus a sync-status check so the frontend can prompt "your profile changed — sync now?". |
 | **Dual authentication model** | JWT for end users (via a shared secret with auth-service), a shared internal API key for service-to-service calls from the rest of the Premisave ecosystem. |
 | **OpenAPI 3 documentation** | Full API spec generation via springdoc-openapi. |
@@ -373,6 +374,9 @@ Every setting lives in `src/main/resources/application.yml` and can be overridde
 | `SUPPORT_EMAIL` | `support@premisave.com` | no | Shown as the contact address in every email footer. |
 | `UTILITY_RATE_ELECTRICITY` / `UTILITY_RATE_WATER` | `0.15` / `1.50` | no | USD charged per unit of metered consumption when auto-generating a bill from a meter reading. Starting points; set your real rates. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:4200,http://localhost:5173` | **yes, when deploying** | Comma-separated browser origins allowed to call the API. A single `*` allows every origin and turns credentials off; use it only for local experiments. |
+| `PROPERTY_IMAGES_ROOT` | `./storage/property-images` | **yes, when deploying** | Folder that holds uploaded pictures of properties and units. Mount a persistent volume here, or pictures are lost with the container. |
+| `PROPERTY_IMAGES_PUBLIC_BASE_URL` | `http://localhost:8085` | **yes, when deploying** | The address the app uses to reach this service. Picture links in responses are built from it. |
+| `PROPERTY_IMAGES_MAX_FILE_MB` / `PROPERTY_IMAGES_MAX_PER_RECORD` | `8` / `15` | no | Biggest accepted picture, and most pictures one property or unit can have. |
 | `LOG_LEVEL` | `INFO` | no | Log level for `com.premisave.property`. Use `DEBUG` while developing. |
 | `SYSTEM_TEST_TOKEN_ENABLED` | `false` | no | Turns on `GET /system/test-token`, which decodes a JWT and shows its claims. Leave off outside development. |
 | `FRONTEND_URL` | `http://localhost:3000` | no | Used as the link behind every email's call-to-action button. |
@@ -394,6 +398,7 @@ The service **refuses to start** if `INTERNAL_API_KEY` or `JWT_SECRET` is blank.
 | Mail | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` (Gmail needs an app password), `NOTICE_EMAIL_FROM`, `NOTICE_EMAIL_FROM_NAME`, `SUPPORT_EMAIL` |
 | Frontend and browsers | `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` |
 | Billing | `UTILITY_RATE_ELECTRICITY`, `UTILITY_RATE_WATER` |
+| Pictures | `PROPERTY_IMAGES_ROOT`, `PROPERTY_IMAGES_PUBLIC_BASE_URL`, `PROPERTY_IMAGES_MAX_FILE_MB`, `PROPERTY_IMAGES_MAX_PER_RECORD` |
 | Operations | `LOG_LEVEL`, `SYSTEM_TEST_TOKEN_ENABLED` |
 
 ### What the service checks at startup
@@ -409,6 +414,8 @@ Base URL (local): `http://localhost:8085`
 | Namespace | Auth | Purpose |
 |---|---|---|
 | `/api/v1/properties/**`, `/api/v1/units/**` | JWT (owner-only for writes) | Properties and rental units |
+| `/api/v1/properties/{id}/images/**`, `/api/v1/units/{id}/images/**` | JWT (manager only) | Add, remove and choose the cover of a property's or unit's pictures |
+| `/api/v1/public/property-images/**` | Public | The picture files themselves, by random id |
 | `/api/v1/leases/**`, `/api/v1/occupancy/**` | JWT | Leases and move-in/move-out history |
 | `/api/v1/owners/**`, `/api/v1/tenants/**` | JWT | Owner and tenant profiles, including one-click create/sync |
 | `/api/v1/rent/**` | JWT | Lease-backed and direct-unit rent payments, balances, and schedules |
@@ -419,6 +426,20 @@ Base URL (local): `http://localhost:8085`
 | `/api/v1/blacklisted-tenants/**` | JWT | Tenant blacklist |
 | `/api/v1/dashboard/**`, `/api/v1/reports/**` | JWT (owner) | Owner dashboard and occupancy/revenue reports |
 | `/system/**` | Mixed | Health checks and `GET /system/dependencies` |
+
+### Pictures of properties and units
+
+Properties and units carry an `images` list (cover first) plus `coverUrl` and `coverThumbUrl`, so the usual `GET` of a property, a unit or a list of them already holds everything a screen needs. Each image is `{ id, url, thumbUrl, uploadedAt }`.
+
+| Call | What it does |
+|---|---|
+| `POST /api/v1/properties/{id}/images` | Multipart form with one or more `files` parts (JPEG or PNG, up to `PROPERTY_IMAGES_MAX_FILE_MB` each). Answers with the full list of pictures. |
+| `DELETE /api/v1/properties/{id}/images/{imageId}` | Removes the picture and its files. Answers with the remaining list. |
+| `PUT /api/v1/properties/{id}/images/{imageId}/cover` | Moves the picture to the front, which makes it the cover. |
+| `POST`, `DELETE`, `PUT` under `/api/v1/units/{id}/images` | The same three calls for a unit. |
+| `GET /api/v1/public/property-images/{imageId}` and `.../thumb` | The full size picture (up to 1600 px wide) and a 480 px thumbnail. Public, cached for a year. |
+
+Only the property's manager (an admin or the owning home owner) may add, remove or reorder. A tenant sees the pictures through the normal reads. An upload is all or nothing, a wrong file type or an oversized file is a 400, a full picture limit is a 400, and an unwritable picture folder is a 503. Deleting a unit or a property deletes its picture files too.
 
 ### `POST /api/v1/rent/pay`: pay rent on a lease
 
@@ -522,7 +543,7 @@ Selected MongoDB collections and the fields most integration partners need:
 
 | Collection | Purpose |
 |---|---|
-| `properties` / `rental_units` | A property and its individual rentable units, with occupancy status. |
+| `properties` / `rental_units` | A property and its individual rentable units, with occupancy status and an embedded `images` list (random ids and upload times; the files live in `PROPERTY_IMAGES_ROOT`). |
 | `owners` / `tenants` | Profiles synced from auth-service, plus property-domain-specific fields (bank details, current address, blacklist flag). |
 | `leases` | `leaseType` (`UNIT` or `WHOLE_PROPERTY`), term, monthly rent, and status. |
 | `rent_schedules` | One generated row per billing period of a lease, with amount due/paid and status. |
@@ -541,7 +562,8 @@ Selected MongoDB collections and the fields most integration partners need:
 
 1. **Confirm `INTERNAL_API_KEY` and `JWT_SECRET`** are strong, and identical to the values configured in auth-service and wallet-service.
 2. **Point `AUTH_SERVICE_URL` and `WALLET_SERVICE_URL`** at their real, network-reachable addresses, and confirm each one's health path (`AUTH_SERVICE_HEALTH_PATH`, `WALLET_SERVICE_HEALTH_PATH`) is reachable from this service.
-3. **Set real `UTILITY_RATE_*` values** — the defaults are placeholders and will misprice any bill generated from a meter reading until set.
+3. **Mount a persistent volume at `PROPERTY_IMAGES_ROOT`** and set `PROPERTY_IMAGES_PUBLIC_BASE_URL` to the address the app uses, or uploaded pictures vanish with the container and links point at localhost.
+   **Set real `UTILITY_RATE_*` values** — the defaults are placeholders and will misprice any bill generated from a meter reading until set.
    **Set `CORS_ALLOWED_ORIGINS`** to the real frontend address(es), and leave `SYSTEM_TEST_TOKEN_ENABLED` off.
 4. **Confirm outgoing email** works end-to-end (a payment, a deposit, and a notice) against your real SMTP credentials before relying on it for tenant communication.
 5. **Decide on `SERVICE_HEALTH_CHECKS_ENABLED`** deliberately — leaving it `true` (the default) is almost always right in a real deployment, since it is what turns a dead dependency into a clear 503 instead of a hang.
@@ -585,6 +607,7 @@ premisave-property-management-service/
 │   ├── dto/               # Request/response DTOs
 │   ├── entity/            # MongoDB documents
 │   ├── repository/        # Spring Data MongoDB repositories
+│   ├── storage/           # ImageProcessor: checks, rotates and re-encodes uploaded pictures
 │   ├── security/          # JWT filter & service, AccessGuard (record-level access), 401 entry point
 │   ├── exception/         # Domain exceptions + GlobalExceptionHandler
 │   └── PremisavePropertyManagementApplication.java

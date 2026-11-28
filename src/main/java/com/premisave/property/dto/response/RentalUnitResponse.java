@@ -4,6 +4,8 @@ import com.premisave.property.enums.UnitStatus;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 public class RentalUnitResponse {
@@ -15,4 +17,9 @@ public class RentalUnitResponse {
     private BigDecimal securityDeposit;
     private Boolean depositRequired;
     private UnitStatus status;
+    /** Pictures, cover first. */
+    private List<ImageResponse> images = new ArrayList<>();
+    /** Full size and small address of the cover picture, null when there are no pictures. */
+    private String coverUrl;
+    private String coverThumbUrl;
 }

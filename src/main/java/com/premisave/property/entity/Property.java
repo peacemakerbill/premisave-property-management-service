@@ -8,6 +8,8 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @Document(collection = "properties")
@@ -33,6 +35,9 @@ public class Property {
 
     private Boolean isActive = true;
     private Boolean isVerified = false;
+
+    /** Pictures of the property. The first one is the cover. */
+    private List<PropertyImage> images = new ArrayList<>();
 
     @CreatedDate
     private LocalDateTime createdAt;

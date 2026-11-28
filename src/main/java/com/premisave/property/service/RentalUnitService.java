@@ -21,6 +21,7 @@ public class RentalUnitService {
 
     private final RentalUnitRepository rentalUnitRepository;
     private final LeaseRepository leaseRepository;
+    private final PropertyImageService imageService;
 
     @Transactional
     public RentalUnitResponse createUnit(String propertyId, RentalUnitRequest request) {
@@ -74,6 +75,7 @@ public class RentalUnitService {
         }
 
         rentalUnitRepository.delete(unit);
+        imageService.deleteAllFiles(unit.getImages());
     }
 
     public List<RentalUnitResponse> getUnitsByProperty(String propertyId) {
@@ -112,6 +114,9 @@ public class RentalUnitService {
         response.setSecurityDeposit(unit.getSecurityDeposit());
         response.setDepositRequired(unit.getDepositRequired());
         response.setStatus(unit.getStatus());
+        response.setImages(imageService.describe(unit.getImages()));
+        response.setCoverUrl(imageService.coverUrl(unit.getImages()));
+        response.setCoverThumbUrl(imageService.coverThumbUrl(unit.getImages()));
         return response;
     }
 }

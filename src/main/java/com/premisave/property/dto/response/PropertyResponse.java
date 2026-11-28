@@ -5,6 +5,8 @@ import com.premisave.property.enums.RegistrationType;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 public class PropertyResponse {
@@ -23,4 +25,9 @@ public class PropertyResponse {
     private Boolean isActive;
     private Boolean isVerified;
     private LocalDateTime createdAt;
+    /** Pictures, cover first. */
+    private List<ImageResponse> images = new ArrayList<>();
+    /** Full size and small address of the cover picture, null when there are no pictures. */
+    private String coverUrl;
+    private String coverThumbUrl;
 }
