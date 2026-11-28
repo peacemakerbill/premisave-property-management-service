@@ -33,4 +33,4 @@ build/
 !.env.example
 
 ### Uploaded pictures ###
-storage/
+/storage/
