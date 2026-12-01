@@ -41,6 +41,12 @@
       "description": "Internal API key sent as the X-API-Key header on service-to-service calls: to wallet-service /internal/** endpoints (WalletServiceFeignConfig) and to auth-service internal lookups. Must match auth-service's key and wallet-service's internal.api-key (INTERNAL_API_KEY). Required: the service refuses to start without it."
     },
     {
+      "name": "technician-jobs.max-active-jobs",
+      "type": "java.lang.Integer",
+      "description": "A technician with this many agreed jobs on is shown as fully booked in search (TechnicianDirectoryService, env TECHNICIAN_MAX_ACTIVE_JOBS).",
+      "defaultValue": 3
+    },
+    {
       "name": "frontend.url",
       "type": "java.lang.String",
       "description": "Base URL of the frontend application. Used as the button link (e.g. 'Open Premisave', 'Pay this bill') in the emails sent by EmailService and PaymentNotificationService.",
@@ -63,6 +69,54 @@
       "type": "java.lang.String",
       "description": "Support contact shown as a mailto link in the footer of every email (EmailService).",
       "defaultValue": "support@premisave.com"
+    },
+    {
+      "name": "property-images.root",
+      "type": "java.lang.String",
+      "description": "Folder that holds property and unit pictures (env PROPERTY_IMAGES_ROOT). Use a mounted volume in production so pictures survive a redeploy.",
+      "defaultValue": "./storage/property-images"
+    },
+    {
+      "name": "property-images.public-base-url",
+      "type": "java.lang.String",
+      "description": "Address the app reaches this service on, used to build picture links (env PROPERTY_IMAGES_PUBLIC_BASE_URL). No trailing slash needed.",
+      "defaultValue": "http://localhost:8085"
+    },
+    {
+      "name": "property-images.max-file-size-mb",
+      "type": "java.lang.Integer",
+      "description": "Biggest accepted picture upload, in megabytes (env PROPERTY_IMAGES_MAX_FILE_MB).",
+      "defaultValue": 8
+    },
+    {
+      "name": "property-images.max-images-per-record",
+      "type": "java.lang.Integer",
+      "description": "Most pictures one property or one unit can have (env PROPERTY_IMAGES_MAX_PER_RECORD).",
+      "defaultValue": 15
+    },
+    {
+      "name": "property-images.original-max-width",
+      "type": "java.lang.Integer",
+      "description": "Pictures wider than this many pixels are scaled down when they are saved.",
+      "defaultValue": 1600
+    },
+    {
+      "name": "property-images.thumbnail-width",
+      "type": "java.lang.Integer",
+      "description": "Width in pixels of the small copy made of every picture.",
+      "defaultValue": 480
+    },
+    {
+      "name": "property-images.jpeg-quality",
+      "type": "java.lang.Float",
+      "description": "Quality of saved JPEG pictures, from 0 to 1.",
+      "defaultValue": 0.85
+    },
+    {
+      "name": "property-images.max-pixels",
+      "type": "java.lang.Long",
+      "description": "Refuses pictures with more pixels than this, so a tiny file cannot unpack into gigabytes of memory.",
+      "defaultValue": 60000000
     },
     {
       "name": "utility.rates",
