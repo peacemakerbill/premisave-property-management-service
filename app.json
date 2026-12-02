@@ -1,0 +1,52 @@
+{
+  "name": "premisave-property-service",
+  "description": "Leases, rent, inspections, occupancy, maintenance and notices for landlords and tenants. Heroku keeps no files between restarts, so uploaded files do not last there; use Coolify, Render, Fly.io or a server for those.",
+  "repository": "https://github.com/peacemakerbill/premisave-property-management-service",
+  "stack": "container",
+  "formation": {
+    "web": {
+      "quantity": 1,
+      "size": "basic"
+    }
+  },
+  "env": {
+    "MONGODB_URI": {
+      "description": "MongoDB connection string, for example from MongoDB Atlas. Use a database of its own."
+    },
+    "REDIS_HOST": {
+      "description": "Redis host. If your Redis gives one address with the password in it (Heroku, Fly.io), set SPRING_DATA_REDIS_URL to that instead."
+    },
+    "RABBITMQ_HOST": {
+      "description": "RabbitMQ host (CloudAMQP has a free plan)."
+    },
+    "RABBITMQ_PASSWORD": {
+      "description": "RabbitMQ password."
+    },
+    "JWT_SECRET": {
+      "description": "The same value as the auth service, or its tokens are refused. openssl rand -base64 32"
+    },
+    "AUTH_SERVICE_URL": {
+      "description": "Public or private address of the auth service."
+    },
+    "WALLET_SERVICE_URL": {
+      "description": "Address of the wallet service."
+    },
+    "LISTING_SERVICE_URL": {
+      "description": "Address of the listing service."
+    },
+    "INTERNAL_API_KEY": {
+      "description": "The shared key for calls between services: the same value in every service that uses it."
+    },
+    "FRONTEND_URL": {
+      "description": "Address of the web app, used in email links and for CORS."
+    },
+    "PROPERTY_IMAGES_PUBLIC_BASE_URL": {
+      "description": "The public address of this service, picture links are built from it."
+    },
+    "PROPERTY_IMAGES_ROOT": {
+      "description": "Where files are kept inside the container.",
+      "value": "/data/property-images",
+      "required": false
+    }
+  }
+}

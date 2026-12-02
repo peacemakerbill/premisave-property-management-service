@@ -757,6 +757,16 @@ Real, currently-known gaps and follow-ups, not commitments:
 - [ ] RabbitMQ queues are declared (`property.auth.queue`, `property.wallet.queue`, `property.booking.queue`) ahead of an event-driven flow that isn't wired up yet
 - [ ] `listing-service` and `booking-service` Feign clients exist but their call sites (property to listing sync, unit availability checks) are not yet exercised end-to-end
 
+<!-- deploy-kit:begin -->
+## Deploy
+
+Runs the same way on Coolify (self hosted), Docker Compose, Render, Heroku, Fly.io and Railway. The step by step guide is [deploy/README.md](deploy/README.md); every setting is in [deploy/env/production.env.example](deploy/env/production.env.example). To run all Premisave services together on Coolify, use `deploy/platform` in the [premisave-ai-service](https://github.com/peacemakerbill/premisave-ai-service) repository.
+
+```bash
+docker compose up --build        # local
+```
+<!-- deploy-kit:end -->
+
 ## Contributing
 
 This is a proprietary service for the Premisave platform. If you have been granted access to contribute:
